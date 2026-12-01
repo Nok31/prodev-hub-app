@@ -710,7 +710,7 @@ export default function ReportsModule({
         <>
           <div>
             <h3 className={`mb-3 text-sm font-bold ${headingClass}`}>General</h3>
-            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3">
               <div className={panelClass}>
                 <div className="flex items-center gap-3">
                   <div className="rounded-xl bg-blue-500/10 p-3 text-blue-500">
