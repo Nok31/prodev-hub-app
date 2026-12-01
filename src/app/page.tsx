@@ -317,7 +317,7 @@ export default function MobileApp() {
   const filteredNotifications = showAllRead ? notifications : notifications.filter(n => !n.isRead);
 
   return (
-    <div className={`min-h-screen flex items-center justify-center p-0 sm:p-6 ${outerBgClass}`}>
+    <div className={`h-dvh overflow-hidden overscroll-none flex items-center justify-center p-0 sm:p-6 ${outerBgClass}`}>
       <style jsx global>{`
         ::-webkit-scrollbar {
           width: 5px;
@@ -497,7 +497,7 @@ export default function MobileApp() {
         </header>
 
         {/* Contenido Principal */}
-        <main className="flex-1 min-h-0 p-4 overflow-y-auto space-y-5 pb-[calc(6rem+env(safe-area-inset-bottom))]">
+        <main className="flex-1 min-h-0 p-4 overflow-y-auto overscroll-contain space-y-5 pb-[calc(6rem+env(safe-area-inset-bottom))]">
           {activeTab === 'dashboard' && (
             <div className="space-y-4">
               <div className="flex justify-between items-center">
@@ -712,7 +712,7 @@ export default function MobileApp() {
           )}
 
           {/* Navegación Inferior */}
-          <nav className="fixed bottom-0 left-0 right-0 bg-[#0d111a]/95 backdrop-blur-md border-t border-slate-800/90 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] px-2 flex items-center justify-around z-40 w-full">
+          <nav className="absolute bottom-0 left-0 right-0 bg-[#0d111a]/95 backdrop-blur-md border-t border-slate-800/90 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] px-2 flex items-center justify-around z-40 w-full">
             <button
               onClick={() => setActiveTab('dashboard')}
               className={`flex flex-col items-center space-y-0.5 text-[10px] font-medium transition-colors ${activeTab === 'dashboard' ? 'text-blue-500' : 'text-slate-400 hover:text-slate-200'}`}
