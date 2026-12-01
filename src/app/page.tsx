@@ -334,10 +334,10 @@ export default function MobileApp() {
         }
       `}</style>
 
-      <div className={`w-full sm:max-w-[420px] sm:h-[88vh] sm:max-h-[900px] sm:rounded-[44px] sm:border-[10px] sm:border-gray-900 ${bgClass} flex flex-col justify-between font-sans shadow-2xl overflow-hidden relative transition-colors duration-300`}>
+      <div className={`w-full h-dvh sm:max-w-[420px] sm:h-[88vh] sm:max-h-[900px] sm:rounded-[44px] sm:border-[10px] sm:border-gray-900 ${bgClass} flex flex-col justify-between font-sans shadow-2xl overflow-hidden relative transition-colors duration-300`}>
 
         {/* Header Superior con Logotipo Exacto PRODEV HUB */}
-        <header className={`${headerClass} sticky top-0 z-30 px-4 py-3 flex justify-between items-center`}>
+        <header className={`${headerClass} sticky top-0 z-30 shrink-0 px-4 py-3 flex justify-between items-center`}>
           <div className="flex items-center space-x-2.5">
             <div className="flex items-center space-x-1.5 bg-[#171c28] border border-gray-800 px-2.5 py-1 rounded-md shadow-sm">
               <span className="font-extrabold text-[11px] tracking-widest text-white">PRODEV</span>
@@ -497,7 +497,7 @@ export default function MobileApp() {
         </header>
 
         {/* Contenido Principal */}
-        <main className="flex-1 p-4 overflow-y-auto space-y-5 pb-[calc(6rem+env(safe-area-inset-bottom))]">
+        <main className="flex-1 min-h-0 p-4 overflow-y-auto space-y-5 pb-[calc(6rem+env(safe-area-inset-bottom))]">
           {activeTab === 'dashboard' && (
             <div className="space-y-4">
               <div className="flex justify-between items-center">
