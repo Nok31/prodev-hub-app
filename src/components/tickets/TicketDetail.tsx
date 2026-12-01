@@ -2,12 +2,12 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, FileText, Send } from 'lucide-react';
-import { prodevService, type TicketStatus, type TicketAssignee } from '@/services/prodev.service';
+import { prodevService, type TicketStatus, type TicketPriority, type TicketAssignee, type TicketProject } from '@/services/prodev.service';
 import type { Adjunto, TicketDetalle } from './types';
 import FilePicker from './FilePicker';
 import { useUploadCache } from './useUploadCache';
 import {
-  PRIORITY_META, STATUS_META, STATUS_ORDER, errMsg, formatBytes, formatDate, initialsOf, inputClass,
+  PRIORITY_META, PRIORITY_ORDER, STATUS_META, STATUS_ORDER, errMsg, formatBytes, formatDate, initialsOf, inputClass,
 } from './constants';
 
 interface Props {
@@ -63,6 +63,16 @@ export default function TicketDetail({ ticketId, cardClass, isLight, onBack, onC
   const [changingAssignee, setChangingAssignee] = useState(false);
   const [assigneeError, setAssigneeError] = useState<string | null>(null);
 
+  const [projects, setProjects] = useState<TicketProject[]>([]);
+  const [projectsLoading, setProjectsLoading] = useState(true);
+  const [projectsLoadError, setProjectsLoadError] = useState(false);
+  const [projectAccessDenied, setProjectAccessDenied] = useState(false);
+  const [changingProject, setChangingProject] = useState(false);
+  const [projectError, setProjectError] = useState<string | null>(null);
+
+  const [changingPriority, setChangingPriority] = useState(false);
+  const [priorityError, setPriorityError] = useState<string | null>(null);
+
   const [comment, setComment] = useState('');
   const [isInternal, setIsInternal] = useState(false);
   const [commentFiles, setCommentFiles] = useState<File[]>([]);
@@ -108,6 +118,28 @@ export default function TicketDetail({ ticketId, cardClass, isLight, onBack, onC
       })
       .finally(() => {
         if (!cancelled) setAssigneesLoading(false);
+      });
+
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    prodevService.getTicketProjects()
+      .then((res) => {
+        if (!cancelled) setProjects(res.data ?? []);
+      })
+      .catch((e) => {
+        if (!cancelled && (e as { status?: number } | null)?.status === 403) {
+          setProjectAccessDenied(true);
+        } else if (!cancelled) {
+          setProjectsLoadError(true);
+          setProjectError(errMsg(e, 'No se pudo cargar la lista de proyectos.'));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setProjectsLoading(false);
       });
 
     return () => { cancelled = true; };
@@ -170,6 +202,59 @@ export default function TicketDetail({ ticketId, cardClass, isLight, onBack, onC
     }
   };
 
+  const changePriority = async (priority: TicketPriority) => {
+    if (!ticket || changingPriority || priority === ticket.priority) return;
+
+    setChangingPriority(true);
+    setPriorityError(null);
+
+    try {
+      const res = await prodevService.updateTicketPriority(ticket.id, priority);
+      setTicket((t) => t ? {
+        ...t,
+        priority: res.priority ?? priority,
+        updatedAt: res.updatedAt ?? t.updatedAt,
+      } : t);
+      onChanged();
+    } catch (e) {
+      setPriorityError(errMsg(e, 'No se pudo cambiar la prioridad.'));
+    } finally {
+      setChangingPriority(false);
+    }
+  };
+
+  const changeProject = async (projectId: string) => {
+    if (!ticket || changingProject || projectId === (ticket.project?.id ?? '')) return;
+
+    setChangingProject(true);
+    setProjectError(null);
+
+    try {
+      const res = await prodevService.updateTicketProject(ticket.id, projectId || null);
+      setTicket((t) => t ? {
+        ...t,
+        project: res.project,
+        updatedAt: res.updatedAt ?? t.updatedAt,
+      } : t);
+      onChanged();
+    } catch (e) {
+      const errorCode = (e as { code?: string } | null)?.code;
+
+      if (errorCode === 'INVALID_PROJECT') {
+        try {
+          const refreshed = await prodevService.getTicketProjects();
+          setProjects(refreshed.data ?? []);
+        } catch {
+          // Conservamos el error original.
+        }
+      }
+
+      setProjectError(errMsg(e, 'No se pudo cambiar el proyecto.'));
+    } finally {
+      setChangingProject(false);
+    }
+  };
+
   const sendComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!ticket || sending || !comment.trim()) return;
@@ -228,7 +313,6 @@ export default function TicketDetail({ ticketId, cardClass, isLight, onBack, onC
   const info: [string, string][] = [
     ['Solicitante', ticket.reporter?.name ?? '—'],
     ['Categoría', ticket.category?.name ?? '—'],
-    ['Proyecto', ticket.project?.name ?? '—'],
     ['Origen', ticket.source ?? '—'],
     ['Creado', formatDate(ticket.createdAt)],
     ['Actualizado', formatDate(ticket.updatedAt)],
@@ -322,6 +406,48 @@ export default function TicketDetail({ ticketId, cardClass, isLight, onBack, onC
           {changingAssignee && <p className="text-[10px] opacity-50">Guardando responsable…</p>}
           {assigneeError && <p className="text-[11px] text-red-400">{assigneeError}</p>}
         </div>
+
+        <div className="pt-2 border-t border-gray-500/20 space-y-1.5">
+          <label htmlFor="ticket-priority" className="text-[10px] opacity-60">Prioridad</label>
+          <select
+            id="ticket-priority"
+            value={ticket.priority}
+            onChange={(e) => changePriority(e.target.value as TicketPriority)}
+            disabled={changingPriority}
+            className={inputClass(isLight)}
+          >
+            {PRIORITY_ORDER.map((priority) => (
+              <option key={priority} value={priority}>{PRIORITY_META[priority].label}</option>
+            ))}
+          </select>
+          {changingPriority && <p className="text-[10px] opacity-50">Guardando prioridad…</p>}
+          {priorityError && <p className="text-[11px] text-red-400">{priorityError}</p>}
+        </div>
+
+        {!projectAccessDenied && (
+          <div className="pt-2 border-t border-gray-500/20 space-y-1.5">
+            <label htmlFor="ticket-project" className="text-[10px] opacity-60">Proyecto</label>
+            <select
+              id="ticket-project"
+              value={ticket.project?.id ?? ''}
+              onChange={(e) => changeProject(e.target.value)}
+              disabled={projectsLoading || projectsLoadError || changingProject}
+              className={inputClass(isLight)}
+            >
+              <option value="">
+                {projectsLoading ? 'Cargando proyectos…' : 'Sin proyecto'}
+              </option>
+              {ticket.project && !projects.some((project) => project.id === ticket.project?.id) && (
+                <option value={ticket.project.id}>{ticket.project.name} (no activo)</option>
+              )}
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>{project.name}</option>
+              ))}
+            </select>
+            {changingProject && <p className="text-[10px] opacity-50">Guardando proyecto…</p>}
+            {projectError && <p className="text-[11px] text-red-400">{projectError}</p>}
+          </div>
+        )}
       </div>
 
       {sla && (sla.responseDue || sla.resolutionDue) && (

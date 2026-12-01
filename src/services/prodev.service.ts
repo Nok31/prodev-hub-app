@@ -17,6 +17,12 @@ export interface TicketAssignee {
   avatarUrl: string | null;
 }
 
+export interface TicketProject {
+  id: string;
+  name: string;
+  isDefault?: boolean;
+}
+
 export interface UploadResult {
   uploadRef: string;
   fileName: string;
@@ -81,6 +87,10 @@ export const prodevService = {
 
   getTicketAssignees() {
     return apiFetch<{ data: TicketAssignee[] }>('/tickets/assignees');
+  },
+
+  getTicketProjects() {
+    return apiFetch<{ data: TicketProject[] }>('/tickets/projects');
   },
 
   getTicketById(id: string) {
@@ -164,6 +174,20 @@ export const prodevService = {
     return apiFetch(`/tickets/${id}/assignee`, {
       method: 'PATCH',
       body: JSON.stringify({ assigneeId }),
+    });
+  },
+
+  updateTicketPriority(id: string, priority: TicketPriority) {
+    return apiFetch(`/tickets/${id}/priority`, {
+      method: 'PATCH',
+      body: JSON.stringify({ priority }),
+    });
+  },
+
+  updateTicketProject(id: string, projectId: string | null) {
+    return apiFetch(`/tickets/${id}/project`, {
+      method: 'PATCH',
+      body: JSON.stringify({ projectId }),
     });
   },
 
