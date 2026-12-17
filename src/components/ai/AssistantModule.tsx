@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport, type UIMessage } from 'ai';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {
   Bot,
   Plus,
@@ -47,6 +49,29 @@ function toUIMessages(
       role: message.role as 'user' | 'assistant',
       parts: [{ type: 'text' as const, text: message.content ?? '' }],
     }));
+}
+
+interface ParsedAssistantMessage {
+  thought: string | null;
+  answer: string;
+}
+
+function parseAssistantMessage(content: string): ParsedAssistantMessage {
+  const match = content.match(/<pensamiento>([\s\S]*?)<\/pensamiento>/i);
+
+  if (!match) {
+    return { thought: null, answer: content };
+  }
+
+  const thought = match[1].trim();
+  const answer = content
+    .replace(match[0], '')
+    .trim();
+
+  return {
+    thought: thought || null,
+    answer,
+  };
 }
 
 interface ChatPanelProps {
@@ -143,36 +168,92 @@ function ChatPanel({
           </div>
         )}
 
-        {messages.map((message) => {
-          const isUser = message.role === 'user';
-          const text = message.parts
-            .filter((part) => part.type === 'text')
-            .map((part) => part.text)
-            .join('');
 
-          return (
-            <div
-              key={message.id}
-              className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
-            >
-              <div
-                className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm whitespace-pre-wrap break-words ${
-                  isUser ? userBubble : assistantBubble
-                }`}
-              >
-                {!isUser && (
-                  <div className="flex items-center gap-2 mb-2 text-[10px] font-bold text-blue-500">
-                    <Bot className="w-3.5 h-3.5" />
-                    ASISTENTE
-                  </div>
-                )}
-                {text || (
-                  <span className={muted}>Procesando respuesta...</span>
-                )}
-              </div>
+{messages.map((message) => {
+  const isUser = message.role === 'user';
+  const text = message.parts
+    .filter((part) => part.type === 'text')
+    .map((part) => part.text)
+    .join('');
+
+  const parsed = isUser
+    ? { thought: null, answer: text }
+    : parseAssistantMessage(text);
+
+  return (
+    <div
+      key={message.id}
+      className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
+    >
+      <div className="max-w-[92%] min-w-0 space-y-2">
+        {!isUser && parsed.thought && (
+          <details
+            className={`rounded-xl border text-xs ${
+              isLight
+                ? 'bg-slate-50 border-slate-200 text-slate-600'
+                : 'bg-slate-900/70 border-slate-700 text-slate-300'
+            }`}
+          >
+            <summary className="cursor-pointer select-none px-3 py-2.5 font-semibold flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-blue-500" />
+              Análisis del asistente
+            </summary>
+            <div className="px-3 pb-3 pt-1 whitespace-pre-wrap break-words">
+              {parsed.thought}
             </div>
-          );
-        })}
+          </details>
+        )}
+
+        <div
+          className={`rounded-2xl px-4 py-3 text-sm whitespace-pre-wrap break-words ${
+            isUser ? userBubble : assistantBubble
+          }`}
+        >
+          {!isUser && (
+            <div className="flex items-center gap-2 mb-2 text-[10px] font-bold text-blue-500">
+              <Bot className="w-3.5 h-3.5" />
+              ASISTENTE
+            </div>
+          )}
+
+
+{parsed.answer ? (
+  <div
+className={`markdown-content space-y-1 leading-relaxed break-words
+  [&_p]:my-1
+  [&_strong]:font-bold
+  [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-5
+  [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-5
+  [&_li]:my-1
+  [&_h1]:text-lg [&_h1]:font-bold [&_h1]:my-3
+  [&_h2]:text-base [&_h2]:font-bold [&_h2]:my-3
+  [&_h3]:text-sm [&_h3]:font-bold [&_h3]:my-2
+  [&_a]:text-blue-500 [&_a]:underline
+  [&_blockquote]:border-l-2 [&_blockquote]:border-blue-500 [&_blockquote]:pl-3
+  [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:p-3 [&_pre]:my-3
+  [&_code]:font-mono [&_code]:text-[0.9em]
+  [&_table]:w-full [&_table]:border-collapse
+  [&_th]:border [&_th]:p-2 [&_th]:font-bold
+  [&_td]:border [&_td]:p-2
+  ${isLight
+    ? '[&_pre]:bg-slate-200 [&_code]:text-slate-800 [&_th]:border-slate-300 [&_td]:border-slate-300'
+    : '[&_pre]:bg-slate-950 [&_code]:text-slate-200 [&_th]:border-slate-700 [&_td]:border-slate-700'
+  }`}
+  >
+    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+      {parsed.answer}
+    </ReactMarkdown>
+  </div>
+) : (
+  <span className={muted}>Procesando respuesta...</span>
+)}
+
+        </div>
+      </div>
+    </div>
+  );
+})}
+
 
         {isBusy && (
           <div className={`flex items-center gap-2 text-xs ${muted}`}>

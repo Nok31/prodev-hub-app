@@ -1,6 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Configuración base optimizada para build con webpack
+  output: 'export',
 };
 
 module.exports = nextConfig;

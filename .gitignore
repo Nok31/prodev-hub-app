@@ -39,3 +39,18 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Android / Capacitor
+/android/.gradle/
+/android/**/build/
+/android/local.properties
+/android/.idea/
+/android/captures/
+/android/.externalNativeBuild/
+/android/.cxx/
+
+# Temporary backups
+*.bak
+*.before-encoding-fix
+*.backup-theme
+*.sin-navegacion

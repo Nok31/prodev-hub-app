@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "203771701648",
+    "project_id": "prodev-hub-mobile",
+    "storage_bucket": "prodev-hub-mobile.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:203771701648:android:c77026399ff5ab90ba6b15",
+        "android_client_info": {
+          "package_name": "cl.prodev.hubmobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB7KQ7pbvKVbfxVX2dvZMBdkGj-ag8P3JU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -10,14 +10,21 @@
   },
   "dependencies": {
     "@ai-sdk/react": "^3.0.335",
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/core": "^7.4.3",
+    "@capacitor/ios": "^7.4.3",
+    "@capacitor/local-notifications": "^7.0.7",
+    "@capacitor/push-notifications": "^7.0.7",
     "ai": "^6.0.332",
     "lucide-react": "^1.61.0",
-    "next": "16.4.3",
+    "next": "^16.5.2",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
-    "@next/swc-linux-x64-gnu": "^16.4.5",
+    "@capacitor/cli": "^7.4.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

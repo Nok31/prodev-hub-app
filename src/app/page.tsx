@@ -1,12 +1,24 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { loginApi, getMeApi, refreshSessionApi, logoutApi, setAccessToken, apiFetch, setSessionExpiredHandler } from '@/services/auth';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { loginApi, getMeApi, refreshSessionApi, logoutApi, setAccessToken, apiFetch, setSessionExpiredHandler, switchTenantApi } from '@/services/auth';
 import { LayoutDashboard, Ticket, Kanban, Bot, BarChart3 } from 'lucide-react';
+import { initializePushNotifications } from '@/services/push-notifications';
+import { sendTestNotification } from '@/services/local-notifications';
 import TicketsModule from '@/components/tickets/TicketsModule';
 import KanbanModule from '@/components/kanban/KanbanModule';
 import AssistantModule from '@/components/ai/AssistantModule';
 import ReportsModule from '@/components/reports/ReportsModule';
+interface SystemBarsPlugin {
+  setAppearance(options: {
+    topColor: string;
+    bottomColor: string;
+    darkIcons: boolean;
+  }): Promise<void>;
+}
+
+const SystemBars = registerPlugin<SystemBarsPlugin>('SystemBars');
 
 export default function MobileApp() {
   const [email, setEmail] = useState('');
@@ -16,6 +28,7 @@ export default function MobileApp() {
   const [userSession, setUserSession] = useState<any>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [activeTab, setActiveTab] = useState<'dashboard' | 'tickets' | 'tableros' | 'asistente' | 'reportes' | 'perfil'>('dashboard');
+  const [initialTicketId, setInitialTicketId] = useState<string | null>(null);
   const [canUseAi, setCanUseAi] = useState(true);
   const [canUseReports, setCanUseReports] = useState(true);
 
@@ -45,9 +58,39 @@ export default function MobileApp() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [profileMessage, setProfileMessage] = useState<string | null>(null);
   const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
+  const [localNotificationMessage, setLocalNotificationMessage] = useState<string | null>(null);
+  const [sendingLocalNotification, setSendingLocalNotification] = useState(false);
+  
+  const handleTestLocalNotification = async () => {
+    setSendingLocalNotification(true);
+    setLocalNotificationMessage(null);
+  
+    try {
+      await sendTestNotification();
+      setLocalNotificationMessage('Notificación programada. Debería aparecer en unos segundos.');
+    } catch (err) {
+      setLocalNotificationMessage(
+        err instanceof Error ? err.message : 'No se pudo enviar la notificación.'
+      );
+    } finally {
+      setSendingLocalNotification(false);
+    }
+  };
 
   const [theme, setTheme] = useState<'classic' | 'liquid'>('classic');
   const [mode, setMode] = useState<'dark' | 'light' | 'system'>('dark');
+  const [systemPrefersLight, setSystemPrefersLight] = useState(false);
+
+useEffect(() => {
+  const media = window.matchMedia('(prefers-color-scheme: light)');
+
+  const updateSystemMode = () => setSystemPrefersLight(media.matches);
+
+  updateSystemMode();
+  media.addEventListener('change', updateSystemMode);
+
+  return () => media.removeEventListener('change', updateSystemMode);
+}, []);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   const menuRef = useRef<HTMLDivElement>(null);
@@ -74,6 +117,7 @@ export default function MobileApp() {
           await loadDashboardData();
           await loadNotifications();
           registerServiceWorker();
+          await initializePushNotifications(handlePushAction);
         }
       } catch (err) {
         console.log('Sin sesión previa activa.');
@@ -143,6 +187,39 @@ export default function MobileApp() {
     }
   };
 
+  const handlePushAction = async (data: Record<string, unknown>) => {
+    try {
+      const entityType = String(data.entityType ?? data.type ?? '').toLowerCase();
+      const ticketId = typeof data.entityId === 'string' ? data.entityId : '';
+      const tenantId = typeof data.tenantId === 'string' ? data.tenantId : '';
+
+      if (!ticketId || !entityType.includes('ticket')) {
+        console.info('[Push] Notificación sin destino de ticket compatible.');
+        return;
+      }
+
+      let session = await getMeApi();
+
+      if (tenantId && session.tenant?.id !== tenantId) {
+        session = await switchTenantApi(tenantId);
+        setUserSession(session);
+
+        await loadDashboardData();
+        await loadNotifications();
+      } else {
+        setUserSession(session);
+      }
+
+      setInitialTicketId(ticketId);
+      setNotificationsOpen(false);
+      setActiveTab('tickets');
+
+    } catch (error) {
+      console.error('[Push] Error al abrir la notificación:', error);
+      setError(error instanceof Error ? error.message : 'No se pudo abrir la notificación.');
+    }
+  };
+
   const markAllRead = async () => {
     try {
       await apiFetch('/notifications/read-all', { method: 'POST' });
@@ -188,6 +265,8 @@ export default function MobileApp() {
     }
   };
 
+  
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -200,6 +279,7 @@ export default function MobileApp() {
       await loadDashboardData();
       await loadNotifications();
       registerServiceWorker();
+          await initializePushNotifications(handlePushAction);
     } catch (err: any) {
       setError(err.message || 'Credenciales inválidas');
     } finally {
@@ -223,8 +303,38 @@ export default function MobileApp() {
     localStorage.setItem('prodev_mode', newMode);
   };
 
-  const isLight = mode === 'light' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches);
-  const outerBgClass = isLight ? 'bg-gray-200' : 'bg-gray-950';
+  const isLight = mode === 'light' || (mode === 'system' && systemPrefersLight);
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') {
+      return;
+    }
+  
+    let topColor: string;
+    let bottomColor: string;
+  
+    if (theme === 'classic') {
+      topColor = isLight ? '#f9fafb' : '#0b0f19';
+      bottomColor = isLight ? '#f9fafb' : '#0b0f19';
+    } else {
+      topColor = isLight ? '#eef2ff' : '#090d16';
+      bottomColor = isLight ? '#dbeafe' : '#060911';
+    }
+  
+    SystemBars.setAppearance({
+      topColor,
+      bottomColor,
+      darkIcons: isLight,
+    }).catch(error => {
+      console.error('No se pudieron actualizar las barras del sistema:', error);
+    });
+  }, [theme, isLight]);
+  const outerBgClass = isLight
+  ? (theme === 'liquid'
+      ? 'bg-gradient-to-br from-indigo-50 via-purple-50 to-blue-100'
+      : 'bg-gray-50')
+  : (theme === 'liquid'
+      ? 'bg-gradient-to-br from-[#090d16] via-[#111c33] to-[#060911]'
+      : 'bg-[#0b0f19]');
 
   const bgClass = isLight
     ? (theme === 'liquid' ? 'bg-gradient-to-br from-indigo-50 via-purple-50 to-blue-100 text-gray-900' : 'bg-gray-50 text-gray-950')
@@ -238,10 +348,16 @@ export default function MobileApp() {
     ? 'bg-white/90 backdrop-blur border-b border-gray-200 shadow-sm'
     : 'bg-[#111827]/90 backdrop-blur border-b border-gray-800 shadow-md';
 
+  const profileInputClass = isLight
+    ? 'w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-gray-900 text-xs focus:outline-none focus:border-sky-500'
+    : 'w-full px-3 py-2 bg-[#0b0f19] border border-gray-800 rounded-xl text-white text-xs focus:outline-none focus:border-sky-500';
+
+  const profileLabelClass = isLight ? 'text-gray-600' : 'text-gray-400';
+
   if (checkingSession) {
     return (
       <div className={`min-h-screen flex items-center justify-center ${outerBgClass}`}>
-        <div className="w-full max-w-sm h-[85vh] max-h-[850px] bg-[#0b0f19] rounded-[40px] border-[8px] border-gray-800 shadow-2xl flex items-center justify-center text-sky-400">
+        <div className={`w-full max-w-sm h-[85vh] max-h-[850px] ${bgClass} rounded-[40px] border-[8px] ${isLight ? 'border-gray-300' : 'border-gray-800'} shadow-2xl flex items-center justify-center text-sky-400`}>
           <p className="text-sm font-medium animate-pulse">Cargando ProDev Hub PWA...</p>
         </div>
       </div>
@@ -251,7 +367,7 @@ export default function MobileApp() {
   if (!userSession) {
     return (
       <main className={`min-h-screen flex items-center justify-center p-0 sm:p-6 ${outerBgClass}`}>
-        <div className="w-full sm:max-w-[420px] sm:h-[88vh] sm:max-h-[900px] sm:rounded-[44px] sm:border-[10px] sm:border-gray-900 bg-[#0b0f19] text-gray-100 flex flex-col justify-center p-6 shadow-2xl overflow-y-auto relative">
+        <div className={`w-full sm:max-w-[420px] sm:h-[88vh] sm:max-h-[900px] sm:rounded-[44px] sm:border-[10px] ${isLight ? 'sm:border-gray-300' : 'sm:border-gray-900'} ${bgClass} flex flex-col justify-center p-6 shadow-2xl overflow-y-auto relative`}>
           <div className="max-w-sm w-full mx-auto space-y-8">
             <div className="space-y-3 text-center">
               <div className="flex justify-center items-center">
@@ -317,7 +433,7 @@ export default function MobileApp() {
   const filteredNotifications = showAllRead ? notifications : notifications.filter(n => !n.isRead);
 
   return (
-    <div className={`h-dvh overflow-hidden overscroll-none flex items-center justify-center p-0 sm:p-6 ${outerBgClass}`}>
+    <div className={`h-dvh overflow-hidden overscroll-none flex items-center justify-center p-0 sm:p-6 ${outerBgClass}`} style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
       <style jsx global>{`
         ::-webkit-scrollbar {
           width: 5px;
@@ -334,14 +450,14 @@ export default function MobileApp() {
         }
       `}</style>
 
-      <div className={`w-full h-dvh sm:max-w-[420px] sm:h-[88vh] sm:max-h-[900px] sm:rounded-[44px] sm:border-[10px] sm:border-gray-900 ${bgClass} flex flex-col justify-between font-sans shadow-2xl overflow-hidden relative transition-colors duration-300`}>
+      <div className={`w-full h-full sm:max-w-[420px] sm:h-[88vh] sm:max-h-[900px] sm:rounded-[44px] sm:border-[10px] sm:border-gray-900 ${bgClass} flex flex-col justify-between font-sans shadow-2xl overflow-hidden relative transition-colors duration-300`}>
 
         {/* Header Superior con Logotipo Exacto PRODEV HUB */}
         <header className={`${headerClass} sticky top-0 z-30 shrink-0 px-4 py-3 flex justify-between items-center`}>
           <div className="flex items-center space-x-2.5">
-            <div className="flex items-center space-x-1.5 bg-[#171c28] border border-gray-800 px-2.5 py-1 rounded-md shadow-sm">
-              <span className="font-extrabold text-[11px] tracking-widest text-white">PRODEV</span>
-              <span className="font-light text-[11px] tracking-wider text-gray-400">HUB</span>
+            <div className={`flex items-center space-x-1.5 ${isLight ? "bg-gray-100 border-gray-300" : "bg-[#171c28] border-gray-800"} border px-2.5 py-1 rounded-md shadow-sm`}>
+              <span className={`font-extrabold text-[11px] tracking-widest ${isLight ? "text-gray-900" : "text-white"}`}>PRODEV</span>
+              <span className={`font-light text-[11px] tracking-wider ${isLight ? "text-gray-500" : "text-gray-400"}`}>HUB</span>
             </div>
             <div>
               <div className="flex items-center space-x-1">
@@ -583,8 +699,8 @@ export default function MobileApp() {
               {/* Tarjeta 1: Información Personal */}
               <div className={`${cardClass} p-4 rounded-2xl space-y-3`}>
                 <div>
-                  <h3 className="font-bold text-white text-xs">Información Personal</h3>
-                  <p className="text-[10px] text-gray-400">Modifica tu nombre completo</p>
+                  <h3 className={`font-bold ${isLight ? "text-gray-900" : "text-white"} text-xs`}>Información Personal</h3>
+                  <p className={`text-[10px] ${profileLabelClass}`}>Modifica tu nombre completo</p>
                 </div>
 
                 {profileMessage && (
@@ -600,7 +716,7 @@ export default function MobileApp() {
                       type="email"
                       disabled
                       value={userSession.user?.email || email}
-                      className="w-full px-3 py-2 bg-gray-900 border border-gray-800 rounded-xl text-gray-500 text-xs cursor-not-allowed"
+                      className="w-full px-3 py-2 bg-gray-100 border border-gray-300 rounded-xl text-gray-500 text-xs cursor-not-allowed"
                     />
                   </div>
 
@@ -611,7 +727,7 @@ export default function MobileApp() {
                       value={profileName}
                       onChange={(e) => setProfileName(e.target.value)}
                       required
-                      className="w-full px-3 py-2 bg-[#0b0f19] border border-gray-800 rounded-xl text-white text-xs focus:outline-none focus:border-sky-500"
+                      className={profileInputClass}
                     />
                   </div>
 
@@ -627,8 +743,8 @@ export default function MobileApp() {
               {/* Tarjeta 2: Cambiar Contraseña */}
               <div className={`${cardClass} p-4 rounded-2xl space-y-3`}>
                 <div>
-                  <h3 className="font-bold text-white text-xs">Cambiar Contraseña</h3>
-                  <p className="text-[10px] text-gray-400">Mínimo 8 caracteres, debe incluir mayúscula, minúscula y número</p>
+                  <h3 className={`font-bold ${isLight ? "text-gray-900" : "text-white"} text-xs`}>Cambiar Contraseña</h3>
+                  <p className={`text-[10px] ${profileLabelClass}`}>Mínimo 8 caracteres, debe incluir mayúscula, minúscula y número</p>
                 </div>
 
                 {passwordMessage && (
@@ -645,7 +761,7 @@ export default function MobileApp() {
                       value={currentPassword}
                       onChange={(e) => setCurrentPassword(e.target.value)}
                       required
-                      className="w-full px-3 py-2 bg-[#0b0f19] border border-gray-800 rounded-xl text-white text-xs focus:outline-none focus:border-sky-500"
+                      className={profileInputClass}
                       placeholder="••••••••"
                     />
                   </div>
@@ -657,7 +773,7 @@ export default function MobileApp() {
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       required
-                      className="w-full px-3 py-2 bg-[#0b0f19] border border-gray-800 rounded-xl text-white text-xs focus:outline-none focus:border-sky-500"
+                      className={profileInputClass}
                       placeholder="••••••••"
                     />
                   </div>
@@ -669,7 +785,7 @@ export default function MobileApp() {
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       required
-                      className="w-full px-3 py-2 bg-[#0b0f19] border border-gray-800 rounded-xl text-white text-xs focus:outline-none focus:border-sky-500"
+                      className={profileInputClass}
                       placeholder="••••••••"
                     />
                   </div>
@@ -682,11 +798,39 @@ export default function MobileApp() {
                   </button>
                 </form>
               </div>
+                            {/* Tarjeta 3: Prueba de notificaciones */}
+                            <div className={`${cardClass} p-4 rounded-2xl space-y-3`}>
+                <div>
+                  <h3 className={`font-bold ${isLight ? "text-gray-900" : "text-white"} text-xs`}>Notificaciones</h3>
+                  <p className={`text-[10px] ${profileLabelClass}`}>
+                    Comprueba que tu dispositivo puede mostrar notificaciones.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleTestLocalNotification}
+                  disabled={sendingLocalNotification}
+                  className="px-4 py-2 bg-sky-400 hover:bg-sky-300 disabled:opacity-50 text-gray-950 font-semibold text-xs rounded-xl shadow transition"
+                >
+                  {sendingLocalNotification ? 'Programando...' : 'Enviar notificación de prueba'}
+                </button>
+
+                {localNotificationMessage && (
+                  <p className="text-[11px] text-gray-300">
+                    {localNotificationMessage}
+                  </p>
+                )}
+              </div>
             </div>
           )}
 
           {activeTab === 'tickets' && (
-            <TicketsModule cardClass={cardClass} isLight={isLight} />
+            <TicketsModule
+		cardClass={cardClass}
+  		isLight={isLight}
+  		initialTicketId={initialTicketId}
+		/>
           )}
 
 {activeTab === 'tableros' && (
@@ -712,10 +856,14 @@ export default function MobileApp() {
           )}
 
           {/* Navegación Inferior */}
-          <nav className="absolute bottom-0 left-0 right-0 bg-[#0d111a]/95 backdrop-blur-md border-t border-slate-800/90 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] px-2 flex items-center justify-around z-40 w-full">
+          <nav className={`absolute bottom-0 left-0 right-0 backdrop-blur-md border-t pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] px-2 flex items-center justify-around z-40 w-full transition-colors duration-300 ${
+            isLight
+              ? 'bg-white/90 border-gray-200'
+              : 'bg-[#0d111a]/95 border-slate-800/90'
+          }`}>
             <button
               onClick={() => setActiveTab('dashboard')}
-              className={`flex flex-col items-center space-y-0.5 text-[10px] font-medium transition-colors ${activeTab === 'dashboard' ? 'text-blue-500' : 'text-slate-400 hover:text-slate-200'}`}
+              className={`flex flex-col items-center space-y-0.5 text-[10px] font-medium transition-colors ${activeTab === 'dashboard' ? 'text-blue-500' : isLight ? 'text-gray-500 hover:text-gray-900' : 'text-slate-400 hover:text-slate-200'}`}
             >
               <LayoutDashboard className="w-4 h-4" />
               <span>Dashboard</span>
@@ -723,7 +871,7 @@ export default function MobileApp() {
 
             <button
               onClick={() => setActiveTab('tickets')}
-              className={`flex flex-col items-center space-y-0.5 text-[10px] font-medium transition-colors ${activeTab === 'tickets' ? 'text-blue-500' : 'text-slate-400 hover:text-slate-200'}`}
+              className={`flex flex-col items-center space-y-0.5 text-[10px] font-medium transition-colors ${activeTab === 'tickets' ? 'text-blue-500' : isLight ? 'text-gray-500 hover:text-gray-900' : 'text-slate-400 hover:text-slate-200'}`}
             >
               <Ticket className="w-4 h-4" />
               <span>Tickets</span>
@@ -731,7 +879,7 @@ export default function MobileApp() {
 
             <button
               onClick={() => setActiveTab('tableros')}
-              className={`flex flex-col items-center space-y-0.5 text-[10px] font-medium transition-colors ${activeTab === 'tableros' ? 'text-blue-500' : 'text-slate-400 hover:text-slate-200'}`}
+              className={`flex flex-col items-center space-y-0.5 text-[10px] font-medium transition-colors ${activeTab === 'tableros' ? 'text-blue-500' : isLight ? 'text-gray-500 hover:text-gray-900' : 'text-slate-400 hover:text-slate-200'}`}
             >
               <Kanban className="w-4 h-4" />
               <span>Tableros</span>
@@ -740,7 +888,7 @@ export default function MobileApp() {
             {canUseAi && (
               <button
                 onClick={() => setActiveTab('asistente')}
-                className={`flex flex-col items-center space-y-0.5 text-[10px] font-medium transition-colors ${activeTab === 'asistente' ? 'text-blue-500' : 'text-slate-400 hover:text-slate-200'}`}
+                className={`flex flex-col items-center space-y-0.5 text-[10px] font-medium transition-colors ${activeTab === 'asistente' ? 'text-blue-500' : isLight ? 'text-gray-500 hover:text-gray-900' : 'text-slate-400 hover:text-slate-200'}`}
               >
                 <Bot className="w-4 h-4" />
                 <span>Asistente IA</span>
@@ -750,7 +898,7 @@ export default function MobileApp() {
             {canUseReports && (
               <button
                 onClick={() => setActiveTab('reportes')}
-                className={`flex flex-col items-center space-y-0.5 text-[10px] font-medium transition-colors ${activeTab === 'reportes' ? 'text-blue-500' : 'text-slate-400 hover:text-slate-200'}`}
+                className={`flex flex-col items-center space-y-0.5 text-[10px] font-medium transition-colors ${activeTab === 'reportes' ? 'text-blue-500' : isLight ? 'text-gray-500 hover:text-gray-900' : 'text-slate-400 hover:text-slate-200'}`}
               >
                 <BarChart3 className="w-4 h-4" />
                 <span>Reportes</span>
@@ -763,3 +911,4 @@ export default function MobileApp() {
       </div>
     );
   }
+

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ProDev Hub</string>
+    <string name="title_activity_main">ProDev Hub</string>
+    <string name="package_name">cl.prodev.hubmobile</string>
+    <string name="custom_url_scheme">cl.prodev.hubmobile</string>
+</resources>

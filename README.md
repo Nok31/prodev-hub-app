@@ -1,36 +1,54 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+﻿# ProDev Hub
 
-## Getting Started
+Aplicación móvil de ProDev Hub desarrollada con **Next.js, React y Capacitor**, con soporte para Android.
 
-First, run the development server:
+## Requisitos
+- Node.js 20 o superior.
+- npm.
+- Android Studio y Android SDK para compilar Android.
+- JDK compatible con la versión de Gradle del proyecto.
 
+## Instalación
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Desarrollo web
+```bash
+npm run dev
+```
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+La aplicación utiliza la API de ProDev Hub: `https://hub.prodev.cl/api/v1`
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Compilación
+Generar la versión estática:
+```bash
+npm run build
+```
 
-## Learn More
+Sincronizar los recursos y plugins con Android:
+```bash
+npx cap sync android
+```
 
-To learn more about Next.js, take a look at the following resources:
+Abrir el proyecto en Android Studio:
+```bash
+npx cap open android
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Compilar un APK de depuración desde la carpeta `android`:
+```powershell
+.\gradlew assembleDebug
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Configuración Android
+- **Nombre:** ProDev Hub
+- **Application ID:** `cl.prodev.hubmobile`
+- **Framework nativo:** Capacitor
+- **Directorio web:** `out`
 
-## Deploy on Vercel
+## Notas
+Los recursos web y archivos de configuración generados por Capacitor no se versionan. Se regeneran mediante `npx cap sync android`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Las credenciales de firma y otros secretos de producción deben mantenerse fuera del repositorio.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
